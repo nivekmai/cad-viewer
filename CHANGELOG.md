@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.2
+
+- Restyled section editing with a slim 64 dp landscape slider, a separate compact floating action bar, and quieter translucent surfaces. The plane selector shows the active plane; Flip and a clearly labelled close action remain accessible.
+- Preserved large touch targets, portrait layout, rotation state, and fullscreen clipping.
+
 ## 1.11.1
 
 - Move the section editor to the left in landscape, with a vertical slider that increases upward. Portrait retains the horizontal slider. Rotation preserves the cut, side, and slider position; fullscreen still hides the editor.

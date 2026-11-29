@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var loading: LinearLayout
     private lateinit var pickHint: TextView
     private lateinit var sectionPanel: LinearLayout
+    private lateinit var sectionPlaneButton: Button
     private lateinit var sectionActions: LinearLayout
     private lateinit var sectionSlider: SectionSlider
     private lateinit var sectionSeek: SeekBar
@@ -126,15 +127,17 @@ class MainActivity : Activity() {
             setPadding(dp(14),dp(8),dp(14),dp(8))
         }
         sectionActions=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
-        sectionActions.addView(text("Section",14,Color.WHITE).apply { setTypeface(null,Typeface.BOLD) },LinearLayout.LayoutParams(0,-2,1f))
-        sectionActions.addView(button("Plane",false).apply { setOnClickListener { chooseSectionPlane() } },LinearLayout.LayoutParams(-2,dp(48)))
+        sectionActions.addView(text("SECTION",11,MUTED).apply { letterSpacing=.10f;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),0,0,0) },LinearLayout.LayoutParams(0,-2,1f))
+        sectionPlaneButton=sectionControl("Plane ▾","Choose section plane").apply { setOnClickListener { chooseSectionPlane() } }
+        sectionActions.addView(sectionPlaneButton,LinearLayout.LayoutParams(dp(88),dp(48)))
         sectionPanel.addView(sectionActions)
         sectionSeek=SeekBar(this).apply {
             max=1000
             contentDescription="Section position"
-            thumb=GradientDrawable().apply { shape=GradientDrawable.OVAL;setColor(MINT);setSize(dp(28),dp(28)) }
+            thumb=GradientDrawable().apply { shape=GradientDrawable.OVAL;setColor(MINT);setSize(dp(24),dp(24));setStroke(dp(2),0xff202b36.toInt()) }
             setPadding(dp(20),0,dp(20),0)
-            progressTintList=ColorStateList.valueOf(MINT)
+            progressBackgroundTintList=ColorStateList.valueOf(0xff425362.toInt())
+            progressTintList=ColorStateList.valueOf(0xff79baa9.toInt())
             thumbTintList=ColorStateList.valueOf(MINT)
             setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seek: SeekBar?,progress: Int,fromUser: Boolean) {
@@ -147,11 +150,11 @@ class MainActivity : Activity() {
         }
         sectionSlider=SectionSlider(this,sectionSeek)
         sectionPanel.addView(sectionSlider,LinearLayout.LayoutParams(-1,dp(64)))
-        sectionActions.addView(button("Flip",false).apply {
+        sectionActions.addView(sectionControl("Flip","Flip visible side of section").apply {
             contentDescription="Flip visible side of section"
             setOnClickListener { if(sectionState==SectionState.ACTIVE)model.flipSection() }
         },LinearLayout.LayoutParams(-2,dp(48)))
-        sectionActions.addView(button("Done",false).apply { setOnClickListener { endSection() } },LinearLayout.LayoutParams(-2,dp(48)))
+        sectionActions.addView(sectionControl("×","Remove section").apply { textSize=24f;setOnClickListener { endSection() } },LinearLayout.LayoutParams(dp(48),dp(48)))
         viewport.addView(sectionPanel,FrameLayout.LayoutParams(-1,-2,Gravity.TOP).apply { marginStart=dp(12); marginEnd=dp(12); topMargin=dp(12) })
         empty=column().apply { gravity=Gravity.CENTER; setPadding(dp(28),0,dp(28),0) }
         empty.addView(ImageView(this).apply { setImageResource(R.drawable.ic_app) },LinearLayout.LayoutParams(dp(108),dp(108)))
@@ -180,18 +183,26 @@ class MainActivity : Activity() {
         val landscape=configuration.orientation==Configuration.ORIENTATION_LANDSCAPE
         sectionSlider.vertical=landscape
         sectionPanel.orientation=if(landscape)LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-        sectionActions.orientation=if(landscape)LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        sectionPanel.setPadding(dp(if(landscape)8 else 14),dp(8),dp(if(landscape)8 else 14),dp(8))
+        sectionActions.orientation=LinearLayout.HORIZONTAL
+        sectionPanel.gravity=Gravity.TOP
+        sectionPanel.background=if(landscape)null else sectionSurface()
+        sectionPanel.elevation=if(landscape)0f else dp(6).toFloat()
+        sectionPanel.setPadding(if(landscape)0 else dp(8),if(landscape)0 else dp(4),if(landscape)0 else dp(8),if(landscape)0 else dp(4))
+        sectionSlider.background=if(landscape)sectionSurface() else null
+        sectionSlider.elevation=if(landscape)dp(6).toFloat() else 0f
+        sectionActions.background=if(landscape)sectionSurface() else null
+        sectionActions.elevation=if(landscape)dp(6).toFloat() else 0f
+        sectionActions.setPadding(dp(4),dp(4),dp(4),dp(4))
         sectionPanel.removeView(sectionSlider)
         sectionPanel.addView(sectionSlider,if(landscape)0 else 1,
             LinearLayout.LayoutParams(if(landscape)dp(64) else -1,if(landscape)-1 else dp(64)))
-        sectionActions.layoutParams=LinearLayout.LayoutParams(if(landscape)dp(80) else -1,-2)
-        for(i in 0 until sectionActions.childCount) {
-            sectionActions.getChildAt(i).layoutParams=if(i==0)
-                LinearLayout.LayoutParams(if(landscape)-1 else 0,-2,if(landscape)0f else 1f)
-            else LinearLayout.LayoutParams(if(landscape)-1 else -2,dp(48))
-        }
-        sectionPanel.layoutParams=FrameLayout.LayoutParams(if(landscape)dp(160) else -1,if(landscape)-1 else -2,
+        sectionActions.layoutParams=LinearLayout.LayoutParams(if(landscape)-2 else -1,dp(56)).apply { if(landscape)marginStart=dp(10) }
+        sectionActions.getChildAt(0).visibility=if(landscape)View.GONE else View.VISIBLE
+        sectionActions.getChildAt(0).layoutParams=LinearLayout.LayoutParams(0,-1,1f)
+        sectionActions.getChildAt(1).layoutParams=LinearLayout.LayoutParams(dp(88),dp(48))
+        sectionActions.getChildAt(2).layoutParams=LinearLayout.LayoutParams(dp(56),dp(48))
+        sectionActions.getChildAt(3).layoutParams=LinearLayout.LayoutParams(dp(48),dp(48))
+        sectionPanel.layoutParams=FrameLayout.LayoutParams(-1,if(landscape)-1 else -2,
             if(landscape)Gravity.LEFT or Gravity.TOP else Gravity.TOP).apply {
             leftMargin=dp(12);rightMargin=dp(12);topMargin=dp(12);bottomMargin=dp(12)
         }
@@ -233,9 +244,11 @@ class MainActivity : Activity() {
         if(sectionState!=SectionState.IDLE)labels.add("Remove section")
         AlertDialog.Builder(this).setTitle("Section plane").setItems(labels.toTypedArray()) { _,index ->
             if(index<3) {
+                sectionPlaneButton.text=arrayOf("XY ▾","XZ ▾","YZ ▾")[index]
                 sectionState=SectionState.PICKING;pickHint.visibility=View.GONE
                 model.setSectionPicking(false);model.setAxisSection(intArrayOf(2,1,0)[index])
             } else if(labels[index]=="Pick a face") {
+                sectionPlaneButton.text="Face ▾"
                 sectionState=SectionState.PICKING;sectionPanel.visibility=View.GONE;pickHint.visibility=View.VISIBLE
                 model.setSectionPicking(true)
             } else endSection()
@@ -508,6 +521,17 @@ class MainActivity : Activity() {
     private fun dp(value: Int)=(value*resources.displayMetrics.density).roundToInt()
     private fun column()=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
     private fun text(value: String,size: Int,color: Int)=TextView(this).apply { text=value; textSize=size.toFloat(); setTextColor(color) }
+    private fun sectionSurface()=GradientDrawable().apply {
+        setColor(0xed202b36.toInt());cornerRadius=dp(20).toFloat();setStroke(dp(1),0x405c7082)
+    }
+    private fun sectionControl(label: String,description: String)=Button(this).apply {
+        text=label;contentDescription=description;tooltipText=description
+        isAllCaps=false;textSize=13f;setTextColor(0xffdce8ee.toInt())
+        minWidth=0;minimumWidth=0;minHeight=0;minimumHeight=0
+        setPadding(dp(8),0,dp(8),0);stateListAnimator=null
+        val mask=GradientDrawable().apply { setColor(Color.WHITE);cornerRadius=dp(14).toFloat() }
+        background=RippleDrawable(ColorStateList.valueOf(0x3371e4c5),null,mask)
+    }
     private fun button(label: String,primary: Boolean)=Button(this).apply {
         text=label; isAllCaps=false; textSize=15f; setTextColor(if(primary)INK else MINT); setTypeface(null,Typeface.BOLD)
         val shape=GradientDrawable().apply { setColor(if(primary)MINT else 0xff1d2a35.toInt()); cornerRadius=dp(14).toFloat() }
