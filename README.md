@@ -4,6 +4,8 @@
 
 Offline model viewer written in Kotlin for Android 8.0+ with one-finger rotation, two-finger panning, pinch zoom, and a reset button/double tap. Flat drawings open from above. No account, ads, network access, or broad storage permission.
 
+Pinch zoom stays anchored between your fingers and has no fixed magnification cutoff. Rotation becomes more precise as you zoom in and pivots around the viewport center at model-center depth, so small drags remain controlled on large models. These controls apply to every supported format.
+
 ## Install the update
 
 Download a signed APK from GitHub Releases and open it on your phone. An APK named `-unsigned.apk` must first be signed with the existing app certificate; it cannot be installed directly. It uses the same package and signing key as previous versions, so install it over the existing app. For unreleased builds, the signed APK is attached to the draft release; ordinary CI debug artifacts use a temporary certificate.

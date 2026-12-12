@@ -80,12 +80,12 @@ class ModelView(context: Context, private val onRenderError: (String) -> Unit) :
         }
     }
     fun topView() {
-        queueEvent { synchronized(scene) { scene.pitch=0f; scene.yaw=0f; scene.panX=0f; scene.panY=0f; scene.zoom=1f } }; requestRender()
+        queueEvent { synchronized(scene) { scene.camera.reset(flat=true) } }; requestRender()
     }
-    fun camera(): FloatArray = synchronized(scene) { floatArrayOf(scene.pitch,scene.yaw,scene.panX,scene.panY,scene.zoom) }
+    fun camera(): FloatArray = synchronized(scene) { scene.camera.snapshot() }
     fun restore(camera: FloatArray?) {
         if(camera==null || camera.size!=5)return
-        queueEvent { synchronized(scene) { scene.pitch=camera[0]; scene.yaw=camera[1]; scene.panX=camera[2]; scene.panY=camera[3]; scene.zoom=camera[4] } }
+        queueEvent { synchronized(scene) { scene.camera.restore(camera) } }
         requestRender()
     }
     override fun performClick(): Boolean { super.performClick(); return true }
@@ -102,13 +102,11 @@ class ModelView(context: Context, private val onRenderError: (String) -> Unit) :
         if(action==MotionEvent.ACTION_MOVE && pointers==count) {
             val dx=x-lastX; val dy=y-lastY
             val factor=if(lastSpan>10 && span>10)span/lastSpan else 1f
-            val viewHeight=maxOf(1,height)
+            val viewWidth=width; val viewHeight=height
+            val oldX=lastX; val oldY=lastY
             queueEvent { synchronized(scene) {
-                if(count==1) { scene.yaw+=dx*.4f; scene.pitch+=dy*.4f }
-                else {
-                    val units=scene.verticalExtent()*2/viewHeight
-                    scene.panX+=dx*units; scene.panY-=dy*units; scene.zoom=(scene.zoom*factor).coerceIn(.08f,30f)
-                }
+                if(count==1) scene.camera.rotate(dx,dy,viewWidth,viewHeight)
+                else scene.camera.pinch(oldX,oldY,x,y,factor,viewWidth,viewHeight)
             } }
             requestRender()
         }
@@ -117,7 +115,7 @@ class ModelView(context: Context, private val onRenderError: (String) -> Unit) :
     }
     private class Scene(val onError: (String) -> Unit) : Renderer {
         var mesh: StlParser.Mesh?=null
-        var pitch=-62f; var yaw=-28f; var panX=0f; var panY=0f; var zoom=1f; var aspect=1f
+        val camera=ViewerCamera()
         // Section clip plane, in model space: keep fragments where
         // dot(position, normal) <= offset. clipPlane stores (nx, ny, nz, -offset).
         var clipSign=1f
@@ -158,10 +156,9 @@ class ModelView(context: Context, private val onRenderError: (String) -> Unit) :
         private val model=FloatArray(16); private val projection=FloatArray(16); private val mvp=FloatArray(16)
         private val tmpModel=FloatArray(16); private val tmpMvp=FloatArray(16)
         @Synchronized fun reset() {
-            pitch=if(mesh?.height==0.0)0f else -62f; yaw=if(mesh?.height==0.0)0f else -28f
-            panX=0f; panY=0f; zoom=1f
+            camera.reset(flat=mesh?.height==0.0)
         }
-        fun verticalExtent()=1.9f/minOf(1f,aspect)/zoom
+        fun verticalExtent()=camera.verticalExtent()
         override fun onSurfaceCreated(unused: GL10?,config: EGLConfig?) {
             GLES20.glClearColor(.063f,.09f,.122f,1f); GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             val white=IntArray(1); GLES20.glGenTextures(1,white,0);whiteTexture=white[0]
@@ -355,12 +352,11 @@ class ModelView(context: Context, private val onRenderError: (String) -> Unit) :
             val ndcX=2f*x/w-1f; val ndcY=1f-2f*y/h
             val extent=verticalExtent()
             val viewModel=FloatArray(16)
-            Matrix.setIdentityM(viewModel,0); Matrix.translateM(viewModel,0,panX,panY,0f)
-            Matrix.rotateM(viewModel,0,pitch,1f,0f,0f); Matrix.rotateM(viewModel,0,yaw,0f,0f,1f)
+            camera.modelMatrix(viewModel)
             val inv=FloatArray(16)
             if(!Matrix.invertM(inv,0,viewModel,0))return Triple(null,0f,0f)
             val eye=FloatArray(4); val dirEye=FloatArray(4)
-            Matrix.multiplyMV(eye,0,inv,0,floatArrayOf(ndcX*extent*aspect,ndcY*extent,0f,1f),0)
+            Matrix.multiplyMV(eye,0,inv,0,floatArrayOf(ndcX*extent*camera.aspect,ndcY*extent,0f,1f),0)
             Matrix.multiplyMV(dirEye,0,inv,0,floatArrayOf(0f,0f,-1f,0f),0)
             val dir=floatArrayOf(dirEye[0],dirEye[1],dirEye[2])
             val length=sqrt(dir[0]*dir[0]+dir[1]*dir[1]+dir[2]*dir[2])
@@ -382,7 +378,7 @@ class ModelView(context: Context, private val onRenderError: (String) -> Unit) :
             return shader
         }
         override fun onSurfaceChanged(unused: GL10?,width: Int,height: Int) {
-            GLES20.glViewport(0,0,width,height); aspect=width.toFloat()/maxOf(1,height)
+            GLES20.glViewport(0,0,width,height); camera.aspect=maxOf(1,width).toFloat()/maxOf(1,height)
         }
         @Synchronized override fun onDrawFrame(unused: GL10?) {
             try { drawFrame() }
@@ -408,9 +404,8 @@ class ModelView(context: Context, private val onRenderError: (String) -> Unit) :
             if(uploadedInstancedMesh!==mesh && instancedVbos.isNotEmpty())deleteInstancedVbos()
             if(mesh.resources.isEmpty() && instancedVbos.isNotEmpty())deleteInstancedVbos()
             val extent=verticalExtent()
-            Matrix.orthoM(projection,0,-extent*aspect,extent*aspect,-extent,extent,-20f,20f)
-            Matrix.setIdentityM(model,0); Matrix.translateM(model,0,panX,panY,0f)
-            Matrix.rotateM(model,0,pitch,1f,0f,0f); Matrix.rotateM(model,0,yaw,0f,0f,1f)
+            Matrix.orthoM(projection,0,-extent*camera.aspect,extent*camera.aspect,-extent,extent,-20f,20f)
+            camera.modelMatrix(model)
             Matrix.multiplyMM(mvp,0,projection,0,model,0)
             GLES20.glUseProgram(program)
             GLES20.glUniform1f(coloredLocation,if(mesh.vertexColors!=null)1f else 0f)

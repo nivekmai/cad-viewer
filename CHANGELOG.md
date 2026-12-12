@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.3
+
+- Removed the 30× zoom cap. Pinch zoom now keeps the model point between your fingers anchored, including when panning at the same time.
+- Reduced rotation sensitivity as you zoom in and moved the orbit center to the center of the view at model-center depth, keeping close-up navigation controlled after panning. Gesture sensitivity scales with the viewport size across screen densities.
+- All file types share the same camera math for rendering and section picking. Added regression coverage for deep zoom, pinch anchoring, rotation displacement, saved cameras, and finger transitions.
+
 ## 1.11.2
 
 - Restyled section editing with a slim 64 dp landscape slider, a separate compact floating action bar, and quieter translucent surfaces. The plane selector shows the active plane; Flip and a clearly labelled close action remain accessible.
