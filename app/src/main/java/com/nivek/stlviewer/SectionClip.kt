@@ -84,7 +84,7 @@ object SectionClip {
      * geometry and every instanced resource placement. Returns the hit
      * point, the face's stored normal (unit length, in model space), and
      * the distance along the ray. */
-    fun pick(mesh: StlParser.Mesh, origin: FloatArray, dir: FloatArray): Pick? {
+    fun pick(mesh: StlParser.Mesh, origin: FloatArray, dir: FloatArray, clipPlane: FloatArray? = null, clipSign: Float = 1f): Pick? {
         var best: Pick? = null
         var bestT = Float.MAX_VALUE
         // Static geometry: mesh.data holds only the static vertices.
@@ -94,7 +94,7 @@ object SectionClip {
         // capacity is the static vertex count for every format.
         val staticVertices = mesh.data.capacity() / 6
         if (staticVertices >= 3) {
-            pickBuffer(mesh.data, 0, staticVertices, null, origin, dir, bestT)?.let {
+            pickBuffer(mesh.data, 0, staticVertices, null, origin, dir, bestT, clipPlane, clipSign)?.let {
                 best = it; bestT = it.distance
             }
         }
@@ -103,7 +103,7 @@ object SectionClip {
             for (resource in mesh.resources) {
                 if (resource.count < 3) continue
                 for (instance in resource.instances) {
-                    pickBuffer(resourceData, resource.first, resource.count, instance, origin, dir, bestT)?.let {
+                    pickBuffer(resourceData, resource.first, resource.count, instance, origin, dir, bestT, clipPlane, clipSign)?.let {
                         best = it; bestT = it.distance
                     }
                 }
@@ -114,7 +114,7 @@ object SectionClip {
 
     private fun pickBuffer(
         data: FloatBuffer, firstVertex: Int, vertexCount: Int, instance: FloatArray?,
-        origin: FloatArray, dir: FloatArray, bestT: Float
+        origin: FloatArray, dir: FloatArray, bestT: Float, clipPlane: FloatArray?, clipSign: Float
     ): Pick? {
         val nMat = instance?.let { normalMatrix3(it) }
         // Read in triangle-aligned chunks so a 3M-triangle model is scanned
@@ -164,11 +164,13 @@ object SectionClip {
                     v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z
                 ) ?: continue
                 if (t >= bestDistance) continue
+                val hitPoint = floatArrayOf(origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t)
+                if (clipPlane != null && (clipPlane[0]*hitPoint[0]+clipPlane[1]*hitPoint[1]+clipPlane[2]*hitPoint[2]+clipPlane[3])*clipSign > 0f) continue
                 val length = sqrt(nx * nx + ny * ny + nz * nz)
                 if (length == 0f || !length.isFinite()) continue
                 bestDistance = t
                 best = Pick(
-                    floatArrayOf(origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t),
+                    hitPoint,
                     floatArrayOf(nx / length, ny / length, nz / length),
                     t
                 )

@@ -18,6 +18,7 @@ class ModelView(context: Context, private val onRenderError: (String) -> Unit) :
     private val taps: GestureDetector
     private var lastX=0f; private var lastY=0f; private var lastSpan=0f
     private var pointers=0
+    private var orbitReady=false
     init {
         setEGLContextClientVersion(2); setEGLConfigChooser(8,8,8,8,16,0)
         preserveEGLContextOnPause=true; setRenderer(scene); renderMode=RENDERMODE_WHEN_DIRTY
@@ -93,7 +94,8 @@ class ModelView(context: Context, private val onRenderError: (String) -> Unit) :
     override fun onTouchEvent(event: MotionEvent): Boolean {
         taps.onTouchEvent(event)
         val action=event.actionMasked; val count=event.pointerCount
-        if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL || action==MotionEvent.ACTION_POINTER_UP) { pointers=0; return true }
+        if(action==MotionEvent.ACTION_UP || action==MotionEvent.ACTION_CANCEL || action==MotionEvent.ACTION_POINTER_UP) { pointers=0; orbitReady=false; return true }
+        if(action==MotionEvent.ACTION_DOWN || count!=1)orbitReady=false
         var x=event.x; var y=event.y; var span=0f
         if(count>=2) {
             x=(x+event.getX(1))/2; y=(y+event.getY(1))/2
@@ -104,8 +106,13 @@ class ModelView(context: Context, private val onRenderError: (String) -> Unit) :
             val factor=if(lastSpan>10 && span>10)span/lastSpan else 1f
             val viewWidth=width; val viewHeight=height
             val oldX=lastX; val oldY=lastY
+            val beginOrbit=count==1 && !orbitReady
+            if(count==1)orbitReady=true
             queueEvent { synchronized(scene) {
-                if(count==1) scene.camera.rotate(dx,dy,viewWidth,viewHeight)
+                if(count==1) {
+                    if(beginOrbit)scene.beginOrbit(oldX,oldY,viewWidth,viewHeight)
+                    scene.camera.rotate(dx,dy,viewWidth,viewHeight)
+                }
                 else scene.camera.pinch(oldX,oldY,x,y,factor,viewWidth,viewHeight)
             } }
             requestRender()
@@ -340,6 +347,25 @@ class ModelView(context: Context, private val onRenderError: (String) -> Unit) :
         private fun depth(surface: CadMeshParser.Surface,mesh: StlParser.Mesh): Float {
             val i=surface.first*6
             return model[2]*mesh.data.get(i)+model[6]*mesh.data.get(i+1)+model[10]*mesh.data.get(i+2)
+        }
+        // Find the orbit pivot only on the first move of a drag, never on every frame.
+        fun beginOrbit(x: Float,y: Float,w: Int,h: Int) {
+            val point=try {
+                val mesh=mesh
+                if(mesh==null || w<=0 || h<=0)null else {
+                    val matrix=FloatArray(16); camera.modelMatrix(matrix)
+                    val inverse=FloatArray(16)
+                    if(!Matrix.invertM(inverse,0,matrix,0))null else {
+                        val extent=verticalExtent()
+                        val eye=FloatArray(4); val direction=FloatArray(4)
+                        // Start at the front of the rendered depth range, not inside the model.
+                        Matrix.multiplyMV(eye,0,inverse,0,floatArrayOf((2*x/w-1)*extent*camera.aspect,(1-2*y/h)*extent,20f,1f),0)
+                        Matrix.multiplyMV(direction,0,inverse,0,floatArrayOf(0f,0f,-1f,0f),0)
+                        SectionClip.pick(mesh,eye,direction,if(clipEnabled)clipPlane else null,clipSign)?.point
+                    }
+                }
+            } catch(_: RuntimeException) { null }
+            camera.beginOrbit(point)
         }
         // Ray-cast a tap into model space (orthographic camera: the ray
         // direction is constant, only its origin moves with the tap) and

@@ -53,16 +53,30 @@ class ViewerCameraTest {
         }
     }
 
-    @Test fun smallRotationCannotThrowCloseUpGeometryAcrossTheScreen() {
+    @Test fun closeUpRotationRemainsResponsiveAndKeepsTouchedDetailAnchored() {
         for (zoom in listOf(1f,30f,300f,3000f)) {
-            for (x in listOf(-1f,0f,1f)) for (y in listOf(-1f,0f,1f)) for (z in listOf(-1f,0f,1f)) {
-                val c=camera(zoom); val point=floatArrayOf(x,y,z)
-                val before=screen(c,point)
-                c.rotate(3f,2f,1000,1000)
-                val after=screen(c,point)
-                assertTrue("zoom=$zoom displacement=${hypot(after[0]-before[0],after[1]-before[1])}",
-                    hypot(after[0]-before[0],after[1]-before[1])<10)
-            }
+            val c=camera(zoom)
+            val focus=floatArrayOf(.8f,-.3f,.6f)
+            c.beginOrbit(focus)
+            val before=screen(c,focus)
+            val startYaw=c.yaw
+            repeat(10) { c.rotate(25f,10f,1000,1000) }
+            assertEquals(45.0,c.yaw-startYaw,1e-9)
+            val after=screen(c,focus)
+            assertTrue("Touched detail drifted at ${zoom}x",hypot(after[0]-before[0],after[1]-before[1])<.1)
+        }
+    }
+
+    @Test fun nearbyDetailMovesPredictablyAroundTheSurfacePivot() {
+        for(zoom in listOf(30f,300f,3000f)) {
+            val c=camera(zoom); val focus=floatArrayOf(.8f,-.3f,.6f)
+            c.beginOrbit(focus)
+            // Geometry within the current view, rather than the distant corners of the entire model.
+            val near=focus.copyOf().apply { this[0]+=(.5/zoom).toFloat() }
+            val before=screen(c,near)
+            c.rotate(3f,2f,1000,1000)
+            val after=screen(c,near)
+            assertTrue(hypot(after[0]-before[0],after[1]-before[1])<5)
         }
     }
 

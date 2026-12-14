@@ -4,7 +4,7 @@
 
 Offline model viewer written in Kotlin for Android 8.0+ with one-finger rotation, two-finger panning, pinch zoom, and a reset button/double tap. Flat drawings open from above. No account, ads, network access, or broad storage permission.
 
-Pinch zoom stays anchored between your fingers and has no fixed magnification cutoff. Rotation becomes more precise as you zoom in and pivots around the viewport center at model-center depth, so small drags remain controlled on large models. These controls apply to every supported format.
+Pinch zoom stays anchored between your fingers and has no fixed magnification cutoff. Rotation has the same angular speed at every zoom level. Start a drag on a model surface to rotate around that detail; it stays at the same screen position throughout the drag. Section-hidden faces are ignored. Empty-space drags use the viewport center at the last focus depth (or model-center depth initially). These controls apply to every supported format; surface picking requires a triangle mesh.
 
 ## Install the update
 

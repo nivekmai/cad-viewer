@@ -12,11 +12,12 @@ internal class ViewerCamera {
     var zoom = 1.0
         private set
     var aspect = 1f
+    private var orbitPoint: DoubleArray? = null
 
     fun reset(flat: Boolean = false) {
         pitch = if (flat) 0.0 else -62.0
         yaw = if (flat) 0.0 else -28.0
-        panX = 0.0; panY = 0.0; zoom = 1.0
+        panX = 0.0; panY = 0.0; zoom = 1.0; orbitPoint = null
     }
 
     fun verticalExtent(): Float = (1.9 / minOf(1f, aspect) / zoom).toFloat()
@@ -26,7 +27,7 @@ internal class ViewerCamera {
     fun restore(state: FloatArray?) {
         if (state == null || state.size != 5 || state.any { !it.isFinite() } || !validZoom(state[4].toDouble())) return
         pitch = state[0].toDouble(); yaw = state[1].toDouble()
-        panX = state[2].toDouble(); panY = state[3].toDouble(); zoom = state[4].toDouble()
+        panX = state[2].toDouble(); panY = state[3].toDouble(); zoom = state[4].toDouble(); orbitPoint = null
     }
 
     // Reject only values the Float projection/state cannot represent, not a magnification cutoff.
@@ -47,23 +48,37 @@ internal class ViewerCamera {
         panY += (1 - 2.0 * y / height) * after - (1 - 2.0 * oldY / height) * before
     }
 
-    /** Orbit around the viewport center at model-center depth. Scale angular motion with zoom
-     * so nearby detail cannot sweep across the screen with a tiny drag. This is constant-time:
-     * no ray-cast over a large mesh on each gesture, and it also works for drawings/point clouds. */
-    fun rotate(dx: Float, dy: Float, width: Int, height: Int) {
-        if (width <= 0 || height <= 0) return
+    /** Select once per drag. Empty space uses the viewport center at the last focus depth. */
+    fun beginOrbit(point: FloatArray?) {
+        if (point != null) {
+            orbitPoint = DoubleArray(3) { point[it].toDouble() }
+            return
+        }
         val p = Math.toRadians(pitch); val y = Math.toRadians(yaw)
         val cp = cos(p); val sp = sin(p); val cy = cos(y); val sy = sin(y)
-        // Inverse rotation of (-panX, -panY, 0): the current viewport center in model space.
-        val fx = -panX * cy - panY * cp * sy
-        val fy = panX * sy - panY * cp * cy
-        val fz = panY * sp
-        val degreesPerPixel = 180.0 / minOf(width, height) / maxOf(1.0, zoom)
+        val depth = orbitPoint?.let { sp * (sy * it[0] + cy * it[1]) + cp * it[2] } ?: 0.0
+        orbitPoint = doubleArrayOf(
+            -panX * cy - panY * cp * sy + depth * sp * sy,
+            panX * sy - panY * cp * cy + depth * sp * cy,
+            panY * sp + depth * cp
+        )
+    }
+
+    /** Constant angular response at every zoom, keeping the picked detail at its screen position. */
+    fun rotate(dx: Float, dy: Float, width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        if (orbitPoint == null) beginOrbit(null)
+        val focus = requireNotNull(orbitPoint)
+        val fx = focus[0]; val fy = focus[1]; val fz = focus[2]
+        val p = Math.toRadians(pitch); val y = Math.toRadians(yaw)
+        val oldX = cos(y) * fx - sin(y) * fy
+        val oldY = cos(p) * (sin(y) * fx + cos(y) * fy) - sin(p) * fz
+        val degreesPerPixel = 180.0 / minOf(width, height)
         yaw = (yaw + dx * degreesPerPixel) % 360.0
         pitch = (pitch + dy * degreesPerPixel) % 360.0
         val np = Math.toRadians(pitch); val ny = Math.toRadians(yaw)
-        panX = -(cos(ny) * fx - sin(ny) * fy)
-        panY = -(cos(np) * (sin(ny) * fx + cos(ny) * fy) - sin(np) * fz)
+        panX += oldX - (cos(ny) * fx - sin(ny) * fy)
+        panY += oldY - (cos(np) * (sin(ny) * fx + cos(ny) * fy) - sin(np) * fz)
     }
 
     /** Same matrix for drawing and section picking; calculate in Double before the GPU upload. */

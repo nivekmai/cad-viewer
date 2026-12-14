@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.4
+
+- Restored consistent rotation speed at every zoom level, removing the excessive zoom-based slowdown introduced in 1.11.3.
+- Rotation now pivots around the model surface where a drag begins, keeping that detail anchored on screen. Finds the pivot once per drag, including instanced SketchUp geometry, and ignores faces hidden by section cuts.
+- Empty-space drags use the viewport center at the previous focus depth. Unlimited pinch zoom and pinch anchoring are preserved.
+
 ## 1.11.3
 
 - Removed the 30× zoom cap. Pinch zoom now keeps the model point between your fingers anchored, including when panning at the same time.

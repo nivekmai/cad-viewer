@@ -17,6 +17,44 @@ import kotlin.math.hypot
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[35])
 class NavigationIntegrationTest {
+    @Test fun orbitPicksFrontSurfaceAndHonorsSectionCutAndFlip() {
+        val controller=Robolectric.buildActivity(MainActivity::class.java).create()
+        try {
+            val view=MainActivity::class.java.getDeclaredField("model").apply { isAccessible=true }.get(controller.get()) as ModelView
+            val scene=ModelView::class.java.getDeclaredField("scene").apply { isAccessible=true }.get(view)!!
+            fun field(name: String)=scene.javaClass.getDeclaredField(name).apply { isAccessible=true }
+            val mesh=StlParser.Mesh(floatArrayOf(-1f,-1f,1f,1f,-1f,1f,0f,1f,1f,
+                -1f,-1f,-1f,1f,-1f,-1f,0f,1f,-1f),18)
+            view.layout(0,0,1000,1000)
+            fun flush() {
+                val done=CountDownLatch(1); view.queueEvent { done.countDown() }
+                assertTrue(done.await(10,TimeUnit.SECONDS))
+            }
+            var time=1000L
+            for((enabled,sign,z) in listOf(Triple(false,1f,1f),Triple(true,1f,-1f),Triple(true,-1f,1f))) {
+                view.restore(floatArrayOf(0f,0f,0f,0f,300f))
+                view.queueEvent {
+                    field("mesh").set(scene,mesh)
+                    field("clipEnabled").set(scene,enabled); field("clipSign").set(scene,sign)
+                    field("clipPlane").set(scene,floatArrayOf(0f,0f,1f,0f))
+                }
+                flush()
+                for((action,y) in listOf(MotionEvent.ACTION_DOWN to 500f, MotionEvent.ACTION_MOVE to 750f, MotionEvent.ACTION_UP to 750f)) {
+                    val event=MotionEvent.obtain(time,time,action,500f,y,0)
+                    view.onTouchEvent(event); event.recycle(); time+=1000; flush()
+                }
+                val camera=field("camera").get(scene) as ViewerCamera
+                assertEquals(45.0,camera.pitch,1e-8)
+                val matrix=FloatArray(16); camera.modelMatrix(matrix)
+                val projected=FloatArray(4)
+                Matrix.multiplyMV(projected,0,matrix,0,floatArrayOf(0f,0f,z,1f),0)
+                assertEquals(0f,projected[0],1e-6f); assertEquals(0f,projected[1],1e-6f)
+                assertEquals(enabled,field("clipEnabled").get(scene))
+                assertEquals(sign,field("clipSign").get(scene))
+            }
+        } finally { controller.destroy() }
+    }
+
     @Test fun actualTouchesZoomPastTheCapAndLiftingAFingerDoesNotJump() {
         val controller=Robolectric.buildActivity(MainActivity::class.java).create()
         try {
@@ -43,7 +81,7 @@ class NavigationIntegrationTest {
             touch(MotionEvent.ACTION_MOVE,400f)
             assertArrayEquals(pinched,view.camera(),0f)
             touch(MotionEvent.ACTION_MOVE,403f)
-            assertEquals(pinched[1]+.006f,view.camera()[1],1e-5f)
+            assertEquals(pinched[1]+.54f,view.camera()[1],1e-5f)
             touch(MotionEvent.ACTION_UP,403f)
         } finally { controller.destroy() }
     }
@@ -84,19 +122,21 @@ class NavigationIntegrationTest {
         mesh.resourceData?.let { data -> for(r in mesh.resources) for(instance in r.instances) sample(data,r.first,r.count,instance) }
         assertTrue(points.isNotEmpty())
         for(zoom in listOf(30f,300f,3000f)) {
-            val camera=ViewerCamera().apply { restore(floatArrayOf(-62f,-28f,.4f,-.3f,zoom)) }
-            val before=FloatArray(16); camera.modelMatrix(before)
-            camera.rotate(3f,2f,1000,1000)
-            val after=FloatArray(16); camera.modelMatrix(after)
-            val a=FloatArray(4); val b=FloatArray(4)
             var maximum=0.0
-            for(point in points) {
+            for(point in points.filterIndexed { i,_ -> i%50==0 }) {
+                val camera=ViewerCamera().apply { restore(floatArrayOf(-62f,-28f,.4f,-.3f,zoom)) }
+                camera.beginOrbit(point)
+                val before=FloatArray(16); camera.modelMatrix(before)
+                repeat(10) { camera.rotate(25f,10f,1000,1000) }
+                assertEquals(17.0,camera.yaw,1e-8)
+                val after=FloatArray(16); camera.modelMatrix(after)
+                val a=FloatArray(4); val b=FloatArray(4)
                 Matrix.multiplyMV(a,0,before,0,point,0); Matrix.multiplyMV(b,0,after,0,point,0)
                 val pixels=hypot((b[0]-a[0]).toDouble(),(b[1]-a[1]).toDouble())*500/camera.verticalExtent()
                 maximum=maxOf(maximum,pixels)
             }
-            assertTrue("A small drag displaced geometry by $maximum px at ${zoom}x",maximum<10)
-            println("Private navigation regression: ${zoom}x, maximum displacement $maximum pixels")
+            assertTrue("Orbit pivot drifted by $maximum px at ${zoom}x",maximum<.5)
+            println("Private orbit regression: ${zoom}x, 45 degree turn, pivot drift $maximum pixels")
         }
     }
 }

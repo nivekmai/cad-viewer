@@ -102,7 +102,7 @@ class MainActivity : Activity() {
                     9 -> chooseSectionPlane()
                     10 -> setFullScreen(true)
                     11 -> AlertDialog.Builder(this).setTitle(loadedName ?: "Model details").setMessage(modelDetails+if(modelNotice.isEmpty())"" else "\n\nViewing notes\n$modelNotice").setPositiveButton("OK",null).show()
-                    12 -> AlertDialog.Builder(this).setTitle("Gesture help").setMessage("Drag to rotate. Use two fingers to pan or pinch to zoom. Double tap to reset the view.").setPositiveButton("OK",null).show()
+                    12 -> AlertDialog.Builder(this).setTitle("Gesture help").setMessage("Drag on a model surface to rotate around that detail. Rotation speed stays the same when zoomed in. Use two fingers to pan or pinch to zoom. Double tap to reset the view.").setPositiveButton("OK",null).show()
                     else -> AlertDialog.Builder(this).setTitle("Supported formats").setMessage(SUPPORTED_FORMATS).setPositiveButton("OK",null).show()
                 }
                 true
